@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Winter Love Story — Two Souls in a Snow Globe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <!-- Import map for Three.js r160+ and post-processing modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-void: #020510;
+      --bg-midnight: #04091a;
+      --cyan: #8be9fd;
+      --rose: #ff79c6;
+      --gold: #ffb86c;
+      --text-soft: rgba(244, 247, 255, 0.88);
+      --text-muted: rgba(244, 247, 255, 0.56);
+      --glass-bg: rgba(8, 16, 38, 0.45);
+      --glass-border: rgba(255, 255, 255, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%; height: 100%; overflow: hidden; background:
+        radial-gradient(circle at 50% 45%, #091533 0%, var(--bg-midnight) 55%, var(--bg-void) 100%);
+      color: var(--text-soft);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex; align-items: center; justify-content: center; user-select: none;
+    }
+
+    #reel-stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background: var(--bg-midnight);
+      overflow: hidden;
+      box-shadow: 0 0 0 1px rgba(139, 233, 253, 0.12),
+        0 28px 90px rgba(0, 0, 0, 0.78),
+        0 0 120px rgba(255, 121, 198, 0.08);
+    }
+    @media (max-aspect-ratio: 9/16) {
+      #reel-stage { width: 100vw; height: 100vh; box-shadow: none; }
+    }
+
+    #canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #canvas-host canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    .vignette {
+      position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(circle at 50% 52%, transparent 52%, rgba(2, 5, 16, 0.62) 100%),
+        linear-gradient(to bottom, rgba(2, 5, 16, 0.45) 0%, transparent 18%, transparent 80%, rgba(2, 5, 16, 0.65) 100%);
+      z-index: 2;
+    }
+
+    #hud {
+      position: absolute; inset: 0; z-index: 5; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 20px 18px 22px;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.hud-hidden #hud { opacity: 0; transform: translateY(6px); pointer-events: none; }
+
+    .hud-top { display: flex; flex-direction: column; gap: 10px; }
+    .timeline-hairline {
+      position: relative; width: 100%; height: 2px; background: rgba(255, 255, 255, 0.14); border-radius: 999px; overflow: hidden;
+    }
+    .timeline-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--rose), var(--gold));
+      box-shadow: 0 0 10px rgba(255, 184, 108, 0.7); transition: width 0.05s linear;
+    }
+    .hud-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+    .act-pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: blur(10px); color: var(--text-soft); font-weight: 400; }
+    .act-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); transition: background 0.4s ease, box-shadow 0.4s ease; }
+    .hud-controls { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+    .hud-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--glass-bg); backdrop-filter: blur(10px); color: var(--text-soft); font-family: inherit; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease; }
+    .hud-btn:hover { border-color: rgba(255, 184, 108, 0.55); background: rgba(18, 30, 62, 0.65); }
+    .hud-btn:active { transform: scale(0.96); }
+    .hud-btn.icon-only { width: 32px; padding: 0; }
+    .hud-bottom { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding-bottom: 4px; }
+    .story-caption {
+      font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(19px, 3.2vw, 25px); font-style: italic; font-weight: 500; letter-spacing: 0.02em; color: #fff6f9; text-shadow: 0 2px 18px rgba(255, 121, 198, 0.35), 0 0 28px rgba(139, 233, 253, 0.2); transition: opacity 0.45s ease;
+    }
+    .story-sub { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-muted); }
+    #error-box { display: none; position: absolute; inset: 24px; z-index: 20; background: rgba(20, 8, 18, 0.9); border: 1px solid rgba(255, 121, 198, 0.45); border-radius: 14px; padding: 18px; font-size: 13px; line-height: 1.5; color: #ffd6ec; align-self: center; }
+    </style>
+
+  <body>
+    <div id="reel-stage">
+      <div id="canvas-host"></div>
+      <div class="vignette"></div>
+      <div id="hud">
+        <div class="hud-top">
+          <div class="timeline-hairline">
+            <div id="timeline-fill" class="timeline-fill"></div>
+          </div>
+          <div class="hud-meta">
+            <div id="act-dot" class="act-dot"></div>
+            <span id="act-label">Act 1 · 0.0s</span>
+            <div class="hud-controls">
+              <button id="audio-btn" class="hud-btn icon-only" title="Toggle Winter Waltz Synth" aria-label="Toggle Audio">
+                <svg id="audio-icon-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+                  <line x1="23" y1="9" x2="17" y2="15"/>
+                  <line x1="17" y1="9" x2="23" y2="15"/>
+                </svg>
+                <svg id="audio-icon-on" style="display:none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                </svg>
+              </button>
+              <button id="replay-btn" class="hud-btn" title="Replay 15s Story">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                  <path d="M3 3v5h5"/>
+                </svg>
+                Replay
+              </button>
+            </div>
+          </div>
+          <div class="hud-bottom">
+            <div id="story-caption" class="story-caption">Two crystals drifting through midnight</div>
+            <div class="story-sub">Drag to orbit · Press H to hide HUD</div>
+          </div>
+        </div>
+      </div>
+      <div id="error-box"></div>
+    </div>
+
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+    </script>
+
+    <script type="module">
+    // =========================================================================
+    // 1. CONFIGURATION & CONSTANTS
+    // =========================================================================
+    const DURATION = 15.0; // 15-second 5-act story
+    const PARTICLE_COUNT = 16000;
+    const STAR_COUNT = 900;
+
+    const COLOR_BG = 0x04091a;
+    const COLOR_CYAN = new THREE.Color('#8be9fd');
+    const COLOR_ROSE = new THREE.Color('#ff79c6');
+    const COLOR_GOLD = new THREE.Color('#ffb86c');
+    const COLOR_WHITE = new THREE.Color('#eef7ff');
+
+    const ACTS = [
+      { name: 'Act 1', caption: 'Two crystals drifting through midnight', color: '#8be9fd' },
+      { name: 'Act 2', caption: 'A figure-eight waltz of frost & gold', color: '#ffb86c' },
+      { name: 'Act 3', caption: 'A luminous snowman with a beating heart', color: '#ff79c6' },
+      { name: 'Act 4', caption: 'Fireflies & petals rising into love', color: '#ffb86c' },
+      { name: 'Act 5', caption: 'Forever held inside a snow globe', color: '#8be9fd' },
+    ];
+
+    // =========================================================================
+    // 2. ELEMENTS
+    // =========================================================================
+    const host = document.getElementById('canvas-host');
+    const errorBox = document.getElementById('error-box');
+    const actLabel = document.getElementById('act-label');
+    const actDot = document.getElementById('act-dot');
+    const storyCaption = document.getElementById('story-caption');
+    const replayBtn = document.getElementById('replay-btn');
+
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.textContent = msg;
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SETUP
+    // =========================================================================
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    // Scene & camera
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x04091a);
+    scene.fog = new THREE.FogExp2(0x04091a, 0.028);
+
+    const camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 120);
+    camera.position.set(0, 0.4, 11.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(540, 960);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.enablePan = false;
+    controls.minDistance = 5.5;
+    controls.maxDistance = 18.0;
+
+    // HUD interaction
+    let userInteracting = false;
+    let userOverrideTimer = 0;
+    controls.addEventListener('start', () => { userInteracting = true; userOverrideTimer = 3.2; });
+    controls.addEventListener('end', () => { userInteracting = false; });
+
+    // Post‑processing (bloom)
+    const composer = new THREE.EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+    const bloomPass = new THREE.UnrealBloomPass(
+      new THREE.Vector2(540, 960), 0.78, 0.62, 0.22);
+    composer.addPass(bloomPass);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0x9ec5ff, 0.65);
+    scene.add(ambientLight);
+    const cyanLight = new THREE.PointLight(0x8be9fd, 2.4, 24); cyanLight.position.set(-4.5, 2.5, 4.0); scene.add(cyanLight);
+    const roseLight = new THREE.PointLight(0xff79c6, 2.6, 24); roseLight.position.set(4.5, -1.0, 4.0); scene.add(roseLight);
+    const goldHeartLight = new THREE.PointLight(0xffb86c, 3.2, 16); goldHeartLight.position.set(0, 0.2, 1.5); scene.add(goldHeartLight);
+
+    // ----------------------------------------------------------------
+    // 1. STARRY WINTER SKY
+    // --------------------------------------------------------------
+    {
+      const starGeo = new THREE.BufferGeometry();
+      const positions = new Float32Array(STAR_COUNT * 3);
+      const phases = new Float32Array(STAR_COUNT);
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const r = 18 + Math.random() * 28;
+        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = r * Math.cos(phi);
+        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+        phases[i] = Math.random() * Math.PI * 2;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      starGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+      const starMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: `
+          attribute float aPhase;
+          uniform float uTime;
+          varying float vAlpha;
+          void main() {
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            float twinkle = 0.55 + 0.45 * sin(uTime * 1.8 + aPhase);
+            vAlpha = twinkle * 0.72;
+            gl_PointSize = clamp((24.0 / -mvPosition.z) * twinkle, 1.0, 3.4);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          varying float vAlpha;
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float glow = smoothstep(0.5, 0.05, d);
+            gl_FragColor = vec4(vec3(0.86, 0.93, 1.0), glow * vAlpha);
+          }
+        `
+      });
+      scene.add(new THREE.Points(starGeo, starMat));
+    }
+
+    // ----------------------------------------------------------------
+    // 2. SNOWFLAKES (ACT 1: 0 – 3s)
+    // --------------------------------------------------------------
+    function createSnowflake(colorHex, emissiveHex) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: emissiveHex, emissiveIntensity: 1.35,
+        roughness: 0.2, metalness: 0.65, transparent: true, opacity: 1.0 });
+      const branchGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.35, 6);
+      const subGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.45, 5);
+      for (let i = 0; i < 6; i++) {
+        const angle = (i * Math.PI) / 3;
+        const armGroup = new THREE.Group(); armGroup.rotation.z = angle;
+        const mainArm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.35, 6), scene.fog ? new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }) : null);
+        armGroup.add(mainArm);
+        for (const yOff of [0.28, 0.48]) {
+          for (const side of [-1, 1]) {
+            const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.45, 5), scene.fog ? new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }) : null);
+            twig.position.set(0, yOff, 0); twig.rotation.z = side * 0.62; twig.scale.setScalar(yOff > 0.4 ? 0.72 : 1.0);
+            armGroup.add(twig);
+          }
+        }
+        group.add(armGroup);
+      }
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), scene.fog ? new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }) : null);
+      group.add(core);
+      return group;
+    }
+
+    const snowflakes = [];
+    for (let i = 0; i < 400; i++) { const sf = createSnowflake(0x8be9fd, 0x38bdf8);
+      sf.userData.speed = Math.random() * 0.02 + 0.005;
+      sf.userData.amplitude = Math.random() * 0.5 + 0.2;
+      sf.userData.frequency = Math.random() * 0.5 + 0.2;
+      scene.add(sf); snowflakes.push(sf); }
+
+    // ----------------------------------------------------------------
+    // 2. SPIRAL DANCE (ACT 2: 3 – 6s)
+    // --------------------------------------------------------------
+    const spiralCount = 800;
+    const spiralPositions = new Float32Array(spiralCount * 3);
+    const spiralColors = new Float32Array(spiralCount * 3);
+    const spiralSizes = new Float32Array(spiralCount);
+
+    for (let i = 0; i < spiralCount; i++) {
+      const t = i / spiralCount;
+      const radius = 0.5 + t * 2.0;
+      const theta = t * Math.PI * 4 + i * 0.05;
+      spiralPositions[i * 3] = radius * Math.sin(theta);
+      spiralPositions[i * 3 + 1] = t * 2.0 - 1.0;
+      spiralPositions[i * 3 + 2] = radius * Math.cos(theta);
+      const hue = (i < spiralCount / 2) ? 0.45 : 0.85;
+      spiralColors[i * 3] = hue; spiralColors[i * 3 + 1] = hue; spiralColors[i * 3 + 2] = hue;
+      spiralSizes[i] = Math.random() * 0.2 + 0.05;
+    }
+
+    const spiralGeom = new THREE.BufferGeometry();
+    spiralGeom.setAttribute('position', new THREE.BufferAttribute(spiralPositions, 3));
+    spiralGeom.setAttribute('color', new THREE.BufferAttribute(spiralColors, 3));
+    spiralGeom.setAttribute('size', new THREE.BufferAttribute(spiralSizes, 1));
+
+    const spiralMat = new THREE.ShaderMaterial({
+      vertexShader: `attribute vec3 color; varying vec3 vColor; void main(){ vColor = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 18.0; }`,
+      fragmentShader: `varying vec3 vColor; void main(){ float d = length(gl_PointCoord - vec2(0.5)); if(d > 0.5) discard; gl_FragColor = vec4(vColor,0.8); }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+
+    const spiralParticles = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', spiralGeom.getAttribute('position')).setAttribute('color', spiralGeom.getAttribute('color')).setAttribute('size', spiralGeom.getAttribute('size')), spiralMat);
+    scene.add(spiralParticles);
+
+    // ----------------------------------------------------------------
+    // 3. SNOWMAN + HEART (ACT 3: 6 – 9s)
+    // --------------------------------------------------------------
+    const heartShape = new THREE.Shape();
+    heartShape.moveTo(0, 0.5); heartShape.bezierCurveTo(0.5, 1.0, 0.5, -0.5, 0, -1);
+    heartShape.bezierCurveTo(-0.5, -0.5, -0.5, 1.0, 0, 0.5); heartShape.closePath();
+    const heartGeom = new THREE.ExtrudeGeometry(heartShape, { depth: 0.2, bevelEnabled: false });
+    const heartMat = new THREE.MeshStandardMaterial({ color: 0xff6b6a, roughness: 0.2, metalness: 0.1 });
+    const heartMesh = new THREE.Mesh(heartGeom, heartMat); heartMesh.position.y = -0.5; heartMesh.rotation.x = Math.PI / 2; scene.add(heartMesh);
+
+    // Gold ring around heart
+    const ringGeo = new THREE.BufferGeometry();
+    const ringCount = 200; const ringPos = new Float32Array(ringCount * 3); const ringCol = new Float32Array(ringCount * 3);
+    for (let i = 0; i < ringCount; i++) {
+      const th = (i / ringCount) * Math.PI * 2; const ph = Math.acos(2 * Math.random() - 1);
+      const rad = 0.8 + Math.random() * 0.3;
+      ringPos[i * 3] = rad * Math.sin(ph) * Math.cos(th);
+      ringPos[i * 3 + 1] = rad * Math.sin(ph) * Math.sin(th);
+      ringPos[i * 3 + 2] = rad * Math.cos(ph);
+      ringCol[i * 3] = 1.0; ringCol[i * 3 + 1] = 0.714; ringCol[i * 3 + 2] = 0.271; // #ffb86c / 255
+    }
+    const ringGeo2 = new THREE.BufferGeometry(); ringGeo2.setAttribute('position', new THREE.BufferAttribute(ringPos, 3)); ringGeo2.setAttribute('color', new THREE.BufferAttribute(ringCol, 3));
+    const ringMat = new THREE.ShaderMaterial({ vertexShader: `attribute vec3 color; varying vec3 vColor; void main(){ vColor = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_PointSize = 2.0; }`, fragmentShader: `varying vec3 vColor; void main(){ float d = length(gl_PointCoord - vec2(0.5)); if(d > 0.5) discard; gl_FragColor = vec4(vColor,0.6); }`, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+    const ringPts = new THREE.Points(ringGeo2, ringMat); scene.add(ringPts);
+
+    // ----------------------------------------------------------------
+    // 4. DISSOLVE INTO FIREFLIES + HEART (ACT 4: 9 – 12s)
+    // --------------------------------------------------------------
+    const fireflyCount = 200;
+    const fireflies = [];
+
+    for (let i = 0; i < fireflyCount; i++) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(fireflyCount * 3);
+      const col = new Float32Array(fireflyCount * 3);
+      const sz = new Float32Array(fireflyCount);
+      for (let j = 0; j < fireflyCount; j++) {
+        pos[j * 3] = 0; pos[j * 3 + 1] = -0.5 + Math.random() * 0.5; pos[j * 3 + 2] = 0;
+        const hue = Math.random() < 0.5 ? [1, 0.475, 0.761] : [1, 0.843, 0.271];
+        col[j * 3] = hue[0]; col[j * 3 + 1] = hue[1]; col[j * 3 + 2] = hue[2];
+        sz[j] = Math.random() * 0.1 + 0.05;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('size', new THREE.BufferAttribute(sz, 1));
+
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: `attribute vec3 color; varying vec3 vColor; void main(){ vColor = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 10.0; }`,
+        fragmentShader: `varying vec3 vColor; void main(){ float d = length(gl_PointCoord - vec2(0.5)); if(d > 0.5) discard; gl_FragColor = vec4(vColor,0.9); }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+
+      const pt = new THREE.Points(geo, mat);
+      fireflies.push(pt); scene.add(pt);
+    }
+
+    // Heart target for fireflies
+    const heartTarget = new THREE.Mesh(new THREE.ExtrudeGeometry(heartShape, { depth: 0.2, bevelEnabled: false }), new THREE.MeshBasicMaterial({ visible: false }));
+    scene.add(heartTarget);
+
+    // ----------------------------------------------------------------
+    // 5. SNOW GLOBE (ACT 5: 12 – 15s)
+    // --------------------------------------------------------------
+    const globeGeo = new THREE.SphereGeometry(1.5, 64, 64);
+    const globeInvGeo = new THREE.SphereGeometry(1.51, 64, 64);
+
+    const globeMat = new THREE.ShaderMaterial({
+      vertexShader: `varying vec3 vNormal; varying vec3 vWorldPosition; void main(){ vNormal = normalize(normalMatrix * normal); vWorldPosition = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `varying vec3 vNormal; varying vec3 vWorldPosition; uniform vec3 uBackground; void main(){ vec3 bg = vec3(0.04,0.05,0.1); float depth = dot(vNormal,vec3(0,0,1)); float refl = pow(1.0 - depth,3.0) * 0.8; vec3 col = mix(bg,vec3(0.9,0.9,1.0),refl); gl_FragColor = vec4(col,0.4); }`,
+      side: THREE.BackSide, transparent: true
+    );
+
+    const globeMesh = new THREE.Mesh(globeGeo, globeMat); scene.add(globeMesh);
+
+    // Snow inside globe
+    for (let i = 0; i < 80; i++) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(80 * 3), sz = new Float32Array(80);
+      for (let j = 0; j < 80; j++) {
+        pos[j * 3] = (Math.random() - 0.5) * 1.4;
+        pos[j * 3 + 1] = (Math.random() - 0.5) * 1.4 - 0.5;
+        pos[j * 3 + 2] = (Math.random() - 0.5) * 1.4;
+        sz[j] = Math.random() * 0.05 + 0.01;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('size', new THREE.BufferAttribute(sz, 1));
+      const mat = new THREE.ShaderMaterial({ vertexShader: `attribute float size; varying float vSize; void main(){ vSize = size; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 30.0; }`, fragmentShader: `varying float vSize; void main(){ gl_FragColor = vec4(0.9,0.9,1.0,0.5); }`, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      scene.add(new THREE.Points(geo, mat));
+    }
+
+    // ----------------------------------------------------------------
+    // REPLAY BUTTON (H key)
+    // --------------------------------------------------------------
+    const replayBtn = document.createElement('button');
+    replayBtn.style.cssText = `position:fixed;bottom:20px;left:20px;padding:12px 24px;background:rgba(255,121,198,0.8);color:#04091a;border:none;border-radius:8px;font-family:Inter,sans-serif;font-size:16px;cursor:pointer;z-index:100;opacity:0;transition:opacity .3s`;
+    document.body.appendChild(replayBtn);
+    let isPlaying = true;
+
+    function resetScene() {
+      isPlaying = true; replayBtn.classList.remove('visible');
+      snowflakes.forEach(sf => { sf.userData.elapsed = 0; });
+      spiralParticles.userData.elapsed = 0;
+      heartMesh.scale.set(1,1,1);
+      fireflies.forEach(f => { f.userData.elapsed = 0; });
+      insideSnow.forEach(s => { s.userData.elapsed = 0; });
+      camera.position.set(0,0.4,11.5); controls.reset();
+      replayBtn.classList.remove('visible');
+    }
+    replayBtn.addEventListener('click',()=>{ isPlaying=!isPlaying; replayBtn.classList.toggle('visible',isPlaying); });
+    window.addEventListener('keydown',e=>{ if(e.key==='h'){ isPlaying=!isPlaying; replayBtn.classList.toggle('visible',isPlaying); } });
+
+    // ----------------------------------------------------------------
+    // ANIMATION LOOP
+    // ----------------------------------------------------------------
+    let time = 0; const duration = 15; const nFrames = 180;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = 1/60; time += dt; const prog = Math.min(time / duration, 1);
+
+      // ACT 1 – Snowfall (0–3s)
+      if (prog < 0.2) {
+        snowflakes.forEach(sf => {
+          sf.userData.elapsed += dt;
+          const t = sf.userData.elapsed; sf.position.y -= 0.03 * (1 + t * 0.2) * dt;
+          sf.position.x += 0.005 * Math.sin(t * 3) * dt; sf.position.y = Math.max(sf.position.y, -2);
+          if (sf.position.y < -2) sf.position.set(Math.random()*4-2,2,Math.random()*4-2);
+        });
+      }
+
+      // ACT 2 – Spiral dance (3–6s)
+      if (prog < 0.4 && prog > 0.2) { spiralParticles.userData.elapsed += dt; }
+
+      // ACT 3 – Snowman (6–9s)
+      if (prog < 0.6 && prog > 0.4) { heartMesh.position.y = -0.5 + (prog - 0.4) / 0.2 * 0.3; }
+
+      // ACT 4 – Dissolve (9–12s)
+      if (prog < 0.8 && prog > 0.6) { fireflies.forEach(f => { f.userData.elapsed += dt; }); heartMesh.scale.set(1 - prog * 0.04, 1 - prog * 0.04, 1 - prog * 0.04); }
+
+      // ACT 5 – Snow‑globe (12‑15s)
+      if (prog < 1.0 && prog > 0.8) { globeMesh.rotation.y += 0.002 * dt; }
+
+      // Camera: slow push‑in + orbital sway
+      camera.position.z = 11.5 - prog * 2.5;
+      camera.position.x = Math.sin(time * 0.15) * 0.3;
+      camera.position.y = Math.cos(time * 0.08) * 0.2 + 0.4;
+      controls.target.set(0,0,0); controls.update();
+
+      composer.render();
+    }
+
+    requestAnimationFrame(animate);
+
+    // Replay button logic
+    let isPlaying = true; replayBtn.classList.toggle('visible', isPlaying);
+    window.addEventListener('keydown',e=>{ if(e.key==='h'){ isPlaying=!isPlaying; replayBtn.classList.toggle('visible',isPlaying); } );
+    </script>
+  </body>
+</html>
